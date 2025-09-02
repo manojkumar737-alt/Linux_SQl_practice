@@ -1,0 +1,141 @@
+create or replace procedure day_wise_sales( input_date In DATE)
+is 
+    v_total_fare NUMBER;
+    v_day DATE;
+BEGIN
+    select trunc(end_time), sum(fare) into v_day, v_total_fare from bookings where trunc(end_time) = trunc(input_date) group by trunc(end_time);
+    
+    DBMS_OUTPUT.PUT_LINE('Date: '|| v_day || ' | total fare: '|| v_total_fare);
+Exception
+    when no_data_found then
+        DBMS_OUTPUT.PUT_LINE('No Booking found on ' || v_day);
+END;
+/
+
+CREATE OR REPLACE PROCEDURE day_wise_sale_date_range (
+    start_date IN DATE,
+    end_date   IN DATE
+)
+IS
+    -- Cursor to fetch day-wise sales
+    CURSOR sales_cur IS
+        SELECT TRUNC(end_time) AS sale_day,
+               SUM(fare) AS total_fare
+        FROM bookings
+        WHERE TRUNC(end_time) BETWEEN TRUNC(start_date) AND TRUNC(end_date)
+        GROUP BY TRUNC(end_time)
+        ORDER BY TRUNC(end_time);
+
+    -- Variables to hold each row
+    v_day        DATE;
+    v_total_fare NUMBER;
+BEGIN
+    -- Open and loop through cursor
+    OPEN sales_cur;
+    LOOP
+        FETCH sales_cur INTO v_day, v_total_fare;
+        EXIT WHEN sales_cur%NOTFOUND;
+
+        DBMS_OUTPUT.PUT_LINE('Date: ' || TO_CHAR(v_day, 'YYYY-MM-DD') || ' | Total Fare: ' || v_total_fare);
+    END LOOP;
+    CLOSE sales_cur;
+
+    -- Optional: If no rows were found, handle separately
+    IF sales_cur%ROWCOUNT = 0 THEN
+        DBMS_OUTPUT.PUT_LINE('No bookings found between ' || TO_CHAR(start_date, 'YYYY-MM-DD') || ' and ' || TO_CHAR(end_date, 'YYYY-MM-DD'));
+    END IF;
+END;
+/
+
+
+CREATE OR REPLACE TRIGGER trg_bookings_audit
+AFTER INSERT OR UPDATE ON bookings
+FOR EACH ROW
+BEGIN
+    IF INSERTING THEN
+        DBMS_OUTPUT.PUT_LINE('Inserted Booking ID: ' || :NEW.booking_id || ' | Fare: ' || :NEW.fare);
+    ELSIF UPDATING THEN
+        DBMS_OUTPUT.PUT_LINE('Updated Booking ID: ' || :NEW.booking_id || ' | Old Fare: ' || :OLD.fare || ' | New Fare: ' || :NEW.fare);
+    END IF;
+END;
+/
+
+CREATE OR REPLACE TRIGGER trg_bookings_audit
+AFTER INSERT OR UPDATE ON bookings
+FOR EACH ROW
+BEGIN
+    IF INSERTING THEN
+        INSERT INTO bookings_log (
+            operation, booking_id, new_fare, message
+        ) VALUES (
+            'INSERT',
+            :NEW.booking_id,
+            :NEW.fare,
+            'Inserted Booking ID: ' || :NEW.booking_id || ' | Fare: ' || :NEW.fare
+        );
+    ELSIF UPDATING THEN
+        INSERT INTO bookings_log (
+            operation, booking_id, old_fare, new_fare, message
+        ) VALUES (
+            'UPDATE',
+            :NEW.booking_id,
+            :OLD.fare,
+            :NEW.fare,
+            'Updated Booking ID: ' || :NEW.booking_id || ' | Old Fare: ' || :OLD.fare || ' | New Fare: ' || :NEW.fare
+        );
+    END IF;
+END;
+/
+
+
+CREATE OR REPLACE FUNCTION extract_and_insert_fare_data
+RETURN NUMBER
+IS
+    CURSOR msg_cur IS
+        SELECT message FROM bookings_log
+        WHERE message LIKE 'Updated Booking ID:%';
+
+    v_booking_id NUMBER;
+    v_old_fare   NUMBER;
+    v_new_fare   NUMBER;
+    v_count      NUMBER := 0;
+BEGIN
+    FOR rec IN msg_cur LOOP
+        BEGIN
+            -- Extract booking_id
+            v_booking_id := TO_NUMBER(REGEXP_SUBSTR(rec.message, 'Booking ID: ([0-9]+)', 1, 1, NULL, 1));
+            
+            -- Extract old_fare
+            v_old_fare := TO_NUMBER(REGEXP_SUBSTR(rec.message, 'Old Fare: ([0-9]+\.?[0-9]*)', 1, 1, NULL, 1));
+
+            -- Extract new_fare
+            v_new_fare := TO_NUMBER(REGEXP_SUBSTR(rec.message, 'New Fare: ([0-9]+\.?[0-9]*)', 1, 1, NULL, 1));
+
+            -- Insert into destination table
+            INSERT INTO Update_booking_log (booking_id, old_fare, new_fare)
+            VALUES (v_booking_id, v_old_fare, v_new_fare);
+
+            v_count := v_count + 1;
+        EXCEPTION
+            WHEN OTHERS THEN
+                DBMS_OUTPUT.PUT_LINE('Error processing message: ' || rec.message);
+        END;
+    END LOOP;
+
+    COMMIT;
+
+    RETURN v_count;
+END;
+/
+
+
+SET SERVEROUTPUT ON;
+DECLARE
+    rows_inserted NUMBER;
+BEGIN
+    rows_inserted := extract_and_insert_fare_data;
+    DBMS_OUTPUT.PUT_LINE('Rows inserted: ' || rows_inserted);
+END;
+/
+
+

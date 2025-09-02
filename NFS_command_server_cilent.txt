@@ -1,0 +1,50 @@
+on server --
+
+enable nfs service-
+sudo apt install nfs-kernel-server -y
+sudo systemctl enable nfs-utils.service nfs-idmapd.service
+sudo sytemctl start nfs-utils.service nfs-server.service rpc-statd.service nfs-idmapd.service rpcbind.service
+sudo sytemctl status nfs-utils.service nfs-server.service rpc-statd.service nfs-idmapd.service rpcbind.service
+
+
+create a folder for sharing --
+mkdir shared
+sudo chown nobody:nogroup /srv/nfs/shared/
+sudo chmod 777 /srv/nfs/shared/
+sudo vi /etc/exports
+/srv/nfs/shared *(rw,sync,no_root_squash,insecure)
+
+sudo exportfs -ra
+
+
+disable firewall--
+sudo ufw disable
+
+logs-
+sudo tail -f /var/log/syslog
+
+
+on client-
+sudo apt install nfs-common -y
+sudo service rpcbind start
+sudo /etc/init.d/rpcbind status-
+
+create share folder-
+mkdir shared   
+
+stop firewall--
+sudo ufw disable
+showmount -e server_ip  ss
+if mount point show then-
+sudo mount -o vers=4,port=2049 server_ip:/srv/nfs/shared /mnt/shared
+df -h  (mount point show)
+
+
+
+sudo service rpcbind start
+
+
+ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQC0avqSk0g0kU/LmDsb9V/L8c8Nvsx7lxv+XUKYIUCwH4ldAvSEuCDGOTGd3Bc+8CL0k/ETOOp9zwV8wpVPBCRFHMMK5Irqm+ttM9fAlvS4U5Su005ji/cHEf51BmBxevc2V9SxU90Hk4zwj7RgEHzlDam9k40qeNJDoNYDfIohDDG0wiOvNMMpikuZWgQ93rSibX5UYYrMb8z4GSLKyl/uYWLlYMjhiUSSvBd9SMigpPAI5B/ja0mShEXjT8FQYyXkX0sq4+qObo2Z8yPuht3OUplPbtX/JOSDwSLNCxMrIZdt0R12UCU9Apm6WL13/yP7rqcLkUORc2iTsAoOp//IsVUIqf6+D2qV8ek4yko8AWVLE2sG1Gs7Q7a4t/1OUoHp1vQD00/XjcPF7oby1ciSmDXJHhySGci/R8Q58gTQ17pqQGxRzDkSnQsprJPSlklM94HABk/YDyhON1mUqgnnX797SyE/d4gdPwsxyd0oQvUmsrEN0hf7hBNFADgDEIM9mLX8P/Dalc75klvq0T/sKTrtN1hijrnzDHQ30bybAvinXK+hRPeJv/esNBF8+VHlF9qXM6QPPqbQo4zIcFtKc+NnNaG+3NT1syGFF46t96IlIMbtHkMsqR+0LOJAOUCg5BAoRmKvyxt+FHiV22BZzeUJw6frQ41ZNPcJYBJuNQ==
+
+
+
